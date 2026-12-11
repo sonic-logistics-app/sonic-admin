@@ -329,6 +329,15 @@ export default function DriverDetailsPage() {
     }
   };
 
+  // A birth date is a calendar day stored as midnight UTC: show the day only, read in UTC, so it is not
+  // shifted to "01:00 AM" (or the day before) by the viewer's time zone
+  const formatBirthDate = (dateString: string | null) => {
+    if (!dateString) return "N/A";
+    const d = new Date(dateString);
+    if (Number.isNaN(d.getTime())) return "N/A";
+    return d.toLocaleDateString("en-US", { year: "numeric", month: "short", day: "numeric", timeZone: "UTC" });
+  };
+
   const formatDate = (dateString: string | null) => {
     if (!dateString) return "N/A";
     return new Date(dateString).toLocaleDateString("en-US", {
@@ -687,7 +696,7 @@ export default function DriverDetailsPage() {
                         Birth Date
                       </label>
                       <p className="text-[13px] text-[#111827]">
-                        {formatDate(driver.birth_date)}
+                        {formatBirthDate(driver.birth_date)}
                       </p>
                     </div>
                     <div>
@@ -782,22 +791,31 @@ export default function DriverDetailsPage() {
                         status={getDocumentFieldStatus(driver.driver_documents[0], "national_id")}
                         actions={false}
                       />
-                      <DocumentViewer
-                        title="Driver License"
-                        documents={{
-                          front_image:
-                            driver.driver_documents[0].driver_license_url &&
-                            driver.driver_documents[0].driver_license_url !== "pending"
-                              ? driver.driver_documents[0].driver_license_url
-                              : undefined,
-                          verified: driver.driver_documents[0].is_driver_license_verified,
-                          uploaded_at: driver.driver_documents[0].created_at,
-                        }}
-                        onVerify={() => handleVerifyComponent("document")}
-                        onReject={() => handleRejectComponent("document")}
-                        status={getDocumentFieldStatus(driver.driver_documents[0], "driver_license")}
-                        actions={false}
-                      />
+                      {driver.driver_vehicle?.[0]?.vehicle_type === "PUBLIC_TRANSPORT" ? (
+                        <div className="border border-[#E1E4EA] rounded-lg p-4">
+                          <h4 className="text-[13px] font-semibold text-[#111827] mb-2">Driver License</h4>
+                          <p className="text-[12px] text-[#525866]">
+                            Not required: this mover uses public transport, so only the National ID and BVN are checked.
+                          </p>
+                        </div>
+                      ) : (
+                        <DocumentViewer
+                          title="Driver License"
+                          documents={{
+                            front_image:
+                              driver.driver_documents[0].driver_license_url &&
+                              driver.driver_documents[0].driver_license_url !== "pending"
+                                ? driver.driver_documents[0].driver_license_url
+                                : undefined,
+                            verified: driver.driver_documents[0].is_driver_license_verified,
+                            uploaded_at: driver.driver_documents[0].created_at,
+                          }}
+                          onVerify={() => handleVerifyComponent("document")}
+                          onReject={() => handleRejectComponent("document")}
+                          status={getDocumentFieldStatus(driver.driver_documents[0], "driver_license")}
+                          actions={false}
+                        />
+                      )}
                     </div>
 
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
@@ -864,6 +882,19 @@ export default function DriverDetailsPage() {
                       )}
                       </div>
                     )}
+                    {driver.verificationStatus.document === "VERIFIED" && (
+                      <div className="flex justify-center gap-4 pt-6 border-t border-[#E1E4EA]">
+                        {/* Approved by mistake or new information came in: revoking takes the mover offline and tells them why */}
+                        <Button
+                          variant="danger"
+                          onClick={() => handleRejectComponent("document")}
+                          disabled={!can("account.verify")}
+                        >
+                          <i className="pi pi-times mr-2" />
+                          Revoke Documents Verification
+                        </Button>
+                      </div>
+                    )}
                   </>
                 ) : (
                   <div className="text-center py-12">
@@ -888,6 +919,10 @@ export default function DriverDetailsPage() {
                         registration_document: driver.driver_vehicle[0].model_certificate_url || undefined,
                         vehicle_photo: driver.driver_vehicle[0].model_image_url || undefined,
                         verified: driver.driver_vehicle[0].is_verified,
+                        vehicle_type: driver.driver_vehicle[0].vehicle_type || undefined,
+                        nin: driver.driver_vehicle[0].national_identification_number || undefined,
+                        nin_name: driver.driver_vehicle[0].nin_name || undefined,
+                        bvn: driver.driver_vehicle[0].bvn_number || undefined,
                       }}
                       onVerify={() => handleVerifyComponent("vehicle")}
                       onReject={() => handleRejectComponent("vehicle")}
@@ -905,6 +940,7 @@ export default function DriverDetailsPage() {
                             {driver.driver_vehicle[0].vehicle_type || "N/A"}
                           </p>
                         </div>
+                        {driver.driver_vehicle[0].vehicle_type !== "PUBLIC_TRANSPORT" && (
                         <div>
                           <label className="block text-[11px] font-medium text-[#525866] uppercase tracking-wider mb-1">
                             Seat Capacity
@@ -913,30 +949,7 @@ export default function DriverDetailsPage() {
                             {driver.driver_vehicle[0].model_seat_capacity || "N/A"}
                           </p>
                         </div>
-                        <div>
-                          <label className="block text-[11px] font-medium text-[#525866] uppercase tracking-wider mb-1">
-                            NIN Number
-                          </label>
-                          <p className="text-[13px] text-[#111827] font-mono">
-                            {driver.driver_vehicle[0].national_identification_number || "N/A"}
-                          </p>
-                        </div>
-                        <div>
-                          <label className="block text-[11px] font-medium text-[#525866] uppercase tracking-wider mb-1">
-                            NIN Name
-                          </label>
-                          <p className="text-[13px] text-[#111827]">
-                            {driver.driver_vehicle[0].nin_name || "N/A"}
-                          </p>
-                        </div>
-                        <div>
-                          <label className="block text-[11px] font-medium text-[#525866] uppercase tracking-wider mb-1">
-                            BVN Number
-                          </label>
-                          <p className="text-[13px] text-[#111827] font-mono">
-                            {driver.driver_vehicle[0].bvn_number || "N/A"}
-                          </p>
-                        </div>
+                        )}
                         <div>
                           <label className="block text-[11px] font-medium text-[#525866] uppercase tracking-wider mb-1">
                             Verified At
@@ -1013,7 +1026,7 @@ export default function DriverDetailsPage() {
                         Date of Birth
                       </label>
                       <p className="text-[15px] text-[#111827]">
-                        {formatDate(driver.birth_date)}
+                        {formatBirthDate(driver.birth_date)}
                       </p>
                     </div>
                     <div>
@@ -1054,6 +1067,19 @@ export default function DriverDetailsPage() {
                           Reject Personal Information
                         </Button>
                     )}
+                    </div>
+                  )}
+                  {driver.verificationStatus.personal_info === "VERIFIED" && (
+                    <div className="flex justify-center gap-4 pt-6 border-t border-[#E1E4EA]">
+                      {/* Approved by mistake or new information came in: revoking takes the mover offline and tells them why */}
+                      <Button
+                        variant="danger"
+                        onClick={() => handleRejectComponent("personal_info")}
+                        disabled={!can("account.verify")}
+                      >
+                        <i className="pi pi-times mr-2" />
+                        Revoke Personal Information Verification
+                      </Button>
                     </div>
                   )}
                 </div>
@@ -1150,6 +1176,19 @@ export default function DriverDetailsPage() {
                             Reject ID Confirmation
                           </Button>
                       )}
+                      </div>
+                    )}
+                    {driver.verificationStatus.id_confirmation === "VERIFIED" && (
+                      <div className="flex justify-center gap-4 pt-6 border-t border-[#E1E4EA]">
+                        {/* Approved by mistake or new information came in: revoking takes the mover offline and tells them why */}
+                        <Button
+                          variant="danger"
+                          onClick={() => handleRejectComponent("id_confirmation")}
+                          disabled={!can("account.verify")}
+                        >
+                          <i className="pi pi-times mr-2" />
+                          Revoke ID Confirmation Verification
+                        </Button>
                       </div>
                     )}
                   </div>
@@ -1260,6 +1299,19 @@ export default function DriverDetailsPage() {
                             Reject Bank Account
                           </Button>
                       )}
+                      </div>
+                    )}
+                    {driver.verificationStatus.bank_account === "VERIFIED" && (
+                      <div className="flex justify-center gap-4 pt-6 border-t border-[#E1E4EA]">
+                        {/* Approved by mistake or new information came in: revoking takes the mover offline and tells them why */}
+                        <Button
+                          variant="danger"
+                          onClick={() => handleRejectComponent("bank_account")}
+                          disabled={!can("account.verify")}
+                        >
+                          <i className="pi pi-times mr-2" />
+                          Revoke Bank Account Verification
+                        </Button>
                       </div>
                     )}
                   </div>

@@ -82,9 +82,10 @@ export default class DriverService {
       headers: authService.getAuthHeaders(),
       body: JSON.stringify(requestBody),
     })
-      .then((res) => {
+      .then(async (res) => {
         if (!res.ok) {
-          throw new Error(`HTTP error! status: ${res.status}`);
+          const body = await res.json().catch(() => null);
+          throw new Error(body?.message || `HTTP error! status: ${res.status}`);
         }
         return res.json();
       })
