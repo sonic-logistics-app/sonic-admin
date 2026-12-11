@@ -389,6 +389,7 @@ function CreateDriverPageInner() {
                 >
                   <option value="CAR">Car</option>
                   <option value="BIKE">Bike</option>
+                  <option value="BICYCLE">Bicycle</option>
                 </select>
               </div>
 

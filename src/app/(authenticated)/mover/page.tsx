@@ -59,6 +59,15 @@ interface Driver {
   verificationStatus: VerificationStatus;
   verificationProgress: string;
   suspended_at?: string | null;
+  approvalChecklist?: ApprovalChecklist;
+}
+
+interface ApprovalChecklist {
+  ready_to_approve: boolean;
+  fully_verified: boolean;
+  not_submitted: string[];
+  rejected: string[];
+  awaiting_review: string[];
 }
 
 export default function DriverListPage() {
@@ -81,6 +90,7 @@ export default function DriverListPage() {
   const [isVerifiedFilter, setIsVerifiedFilter] = useState<string>("");
   const [isRejectedFilter, setIsRejectedFilter] = useState<string>("");
   const [suspendedFilter, setSuspendedFilter] = useState<string>("");
+  const [readyFilter, setReadyFilter] = useState<string>("");
   const { counts: moverCounts, reload: reloadMoverCounts } = useListStats("drivers");
   const [providerFilter, setProviderFilter] = useState<string>("");
   const [confirmDialog, setConfirmDialog] = useState<{
@@ -107,18 +117,19 @@ export default function DriverListPage() {
   useEffect(() => {
     setStatusFilter(searchParams.get("status") || "");
     setIsVerifiedFilter(searchParams.get("verified") || "");
+    setReadyFilter(searchParams.get("ready") || "");
     setFiltersReady(true);
   }, [searchParams]);
 
   useEffect(() => {
     if (!filtersReady) return;
     loadDrivers(pagination.page, debouncedSearch, statusFilter, kycStatusFilter, isVerifiedFilter, isRejectedFilter, providerFilter);
-  }, [filtersReady, pagination.page, debouncedSearch, statusFilter, kycStatusFilter, isVerifiedFilter, isRejectedFilter, suspendedFilter, providerFilter, createdFrom, createdTo]);
+  }, [filtersReady, pagination.page, debouncedSearch, statusFilter, kycStatusFilter, isVerifiedFilter, isRejectedFilter, suspendedFilter, readyFilter, providerFilter, createdFrom, createdTo]);
 
   // Reset to page 1 when search or filters change
   useEffect(() => {
     setPagination((prev) => ({ ...prev, page: 1 }));
-  }, [debouncedSearch, statusFilter, kycStatusFilter, isVerifiedFilter, isRejectedFilter, providerFilter, createdFrom, createdTo]);
+  }, [debouncedSearch, statusFilter, kycStatusFilter, isVerifiedFilter, isRejectedFilter, suspendedFilter, readyFilter, providerFilter, createdFrom, createdTo]);
 
   const loadDrivers = async (page: number, search: string, status: string, kycStatus: string, isVerified: string, isRejected: string, provider: string) => {
     try {
@@ -132,6 +143,7 @@ export default function DriverListPage() {
         is_verified: isVerified || undefined,
         is_rejected: isRejected || undefined,
         suspended: suspendedFilter || undefined,
+        ready: readyFilter || undefined,
         provider: provider || undefined,
         created_from: createdFrom || undefined,
         created_to: createdTo || undefined,
@@ -225,6 +237,18 @@ export default function DriverListPage() {
 
   // Get paginated data — server handles pagination, use drivers directly
 
+  // Like "Review oldest pending" for business partners: open the mover who has waited longest with everything in
+  const reviewOldestReady = async () => {
+    try {
+      const result = await driverService.getAllDrivers<{ id: number }>({ page: 1, limit: 1, ready: "true" });
+      const next = result.data[0];
+      if (next) router.push(`/mover/${next.id}`);
+      else toast.current?.show({ severity: "info", summary: "Nothing to review", detail: "No movers are ready to approve right now", life: 3000 });
+    } catch {
+      toast.current?.show({ severity: "error", summary: "Error", detail: "Could not load the review queue", life: 3000 });
+    }
+  };
+
   const columns = [
     {
       field: "name",
@@ -284,6 +308,36 @@ export default function DriverListPage() {
       ),
     },
     {
+      field: "approvalChecklist",
+      header: "Approval checklist",
+      body: (rowData: Driver) => {
+        const c = rowData.approvalChecklist;
+        if (!c) return <span className="text-[#9CA3AF]">—</span>;
+        if (c.fully_verified) return <span className="text-[11px] px-2 py-1 rounded-full bg-[#DBEAFE] text-[#1E40AF] font-semibold">Approved</span>;
+        if (c.ready_to_approve) {
+          return (
+            <span title={`Awaiting review: ${c.awaiting_review.join(", ")}`} className="text-[11px] px-2 py-1 rounded-full bg-[#D1FAE5] text-[#065F46] font-semibold cursor-help">
+              Ready to approve
+            </span>
+          );
+        }
+        return (
+          <div className="flex flex-col items-start gap-1">
+            {c.rejected.length > 0 && (
+              <span title={`Rejected: ${c.rejected.join(", ")}`} className="text-[11px] px-2 py-1 rounded-full bg-[#FEE2E2] text-[#991B1B] font-semibold cursor-help">
+                Rejected {c.rejected.length}
+              </span>
+            )}
+            {c.not_submitted.length > 0 && (
+              <span title={`Not submitted: ${c.not_submitted.join(", ")}`} className="text-[11px] px-2 py-1 rounded-full bg-[#FEF3C7] text-[#92400E] font-semibold cursor-help">
+                Missing {c.not_submitted.length}
+              </span>
+            )}
+          </div>
+        );
+      },
+    },
+    {
       field: "created_at",
       header: "Joined Date",
       sortable: true,
@@ -321,6 +375,7 @@ export default function DriverListPage() {
           is_verified: isVerifiedFilter || undefined,
           is_rejected: isRejectedFilter || undefined,
           suspended: suspendedFilter || undefined,
+          ready: readyFilter || undefined,
           provider: providerFilter || undefined,
           created_from: createdFrom || undefined,
           created_to: createdTo || undefined,
@@ -338,6 +393,17 @@ export default function DriverListPage() {
         { header: "Status", width: 14, value: (d: Driver) => d.status },
         { header: "KYC status", width: 14, value: (d: Driver) => d.kyc_status },
         { header: "Verification progress", width: 20, value: (d: Driver) => d.verificationProgress },
+        {
+          header: "Approval checklist",
+          width: 40,
+          value: (d: Driver) => {
+            const c = d.approvalChecklist;
+            if (!c) return "";
+            if (c.fully_verified) return "Approved";
+            if (c.ready_to_approve) return "Ready to approve";
+            return [c.rejected.length ? `Rejected: ${c.rejected.join(", ")}` : "", c.not_submitted.length ? `Missing: ${c.not_submitted.join(", ")}` : ""].filter(Boolean).join("; ");
+          },
+        },
         { header: "Sign-up method", width: 16, value: (d: Driver) => d.provider },
         { header: "Joined", width: 22, value: (d: Driver) => formatExportDate(d.created_at) },
       ], rows);
@@ -367,6 +433,12 @@ export default function DriverListPage() {
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <h1 className="text-[24px] font-bold text-[#111827]">Mover Management</h1>
           <div className="flex flex-wrap items-center gap-2">
+            <button
+              onClick={reviewOldestReady}
+              className="px-4 py-2 border border-[#2563EB] text-[#2563EB] rounded-lg text-[13px] font-semibold hover:bg-[#EFF6FF] transition-colors"
+            >
+              Review oldest ready
+            </button>
             <ExcelExportButton onExport={exportDrivers} />
           <button
             disabled={!can("account.create")}
@@ -381,21 +453,24 @@ export default function DriverListPage() {
 
         <StatCards
           cards={(() => {
-            const none = !statusFilter && !isVerifiedFilter && !isRejectedFilter && !suspendedFilter;
-            const set = (verified: string, rejected: string, status = "", suspended = "") => () => {
+            const none = !statusFilter && !isVerifiedFilter && !isRejectedFilter && !suspendedFilter && !readyFilter;
+            const set = (verified: string, rejected: string, status = "", suspended = "", ready = "") => () => {
               setIsVerifiedFilter(verified);
               setIsRejectedFilter(rejected);
               setStatusFilter(status);
               setSuspendedFilter(suspended);
+              setReadyFilter(ready);
             };
-            const verifiedOnly = isVerifiedFilter === "true" && !isRejectedFilter && !statusFilter && !suspendedFilter;
-            const pending = isVerifiedFilter === "false" && isRejectedFilter === "false" && !statusFilter && !suspendedFilter;
-            const rejected = isRejectedFilter === "true" && !statusFilter && !suspendedFilter;
+            const readyOnly = readyFilter === "true";
+            const verifiedOnly = isVerifiedFilter === "true" && !isRejectedFilter && !statusFilter && !suspendedFilter && !readyFilter;
+            const pending = isVerifiedFilter === "false" && isRejectedFilter === "false" && !statusFilter && !suspendedFilter && !readyFilter;
+            const rejected = isRejectedFilter === "true" && !statusFilter && !suspendedFilter && !readyFilter;
             const suspended = suspendedFilter === "true";
             const available = statusFilter === "AVAILABLE" && isVerifiedFilter === "true" && !suspendedFilter;
             return [
               { key: "all", label: "All movers", value: moverCounts?.total, active: none, onClick: set("", "") },
               { key: "verified", label: "Verified", value: moverCounts?.verified, tone: "good" as const, active: verifiedOnly, onClick: verifiedOnly ? set("", "") : set("true", "") },
+              { key: "ready", label: "Ready to approve", value: moverCounts?.ready_to_approve, tone: "good" as const, active: readyOnly, onClick: readyOnly ? set("", "") : set("", "", "", "", "true") },
               { key: "pending", label: "Awaiting verification", value: moverCounts?.pending, tone: "warn" as const, active: pending, onClick: pending ? set("", "") : set("false", "false") },
               { key: "rejected", label: "Rejected", value: moverCounts?.rejected, tone: "bad" as const, active: rejected, onClick: rejected ? set("", "") : set("", "true") },
               { key: "suspended", label: "Suspended", value: moverCounts?.suspended, tone: "bad" as const, active: suspended, onClick: suspended ? set("", "") : set("", "", "", "true") },

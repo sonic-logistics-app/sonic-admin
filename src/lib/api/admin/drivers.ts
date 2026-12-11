@@ -14,6 +14,8 @@ export interface PaginationParams {
   is_rejected?: string;
   suspended?: string;
   provider?: string;
+  /** "true" = movers ready to approve (all sections in, nothing rejected), oldest first */
+  ready?: string;
   created_from?: string;
   created_to?: string;
 }
@@ -36,6 +38,7 @@ export default class DriverService {
     if (params?.is_rejected) queryParams.append("is_rejected", params.is_rejected);
     if (params?.suspended) queryParams.append("suspended", params.suspended);
     if (params?.provider) queryParams.append("provider", params.provider);
+    if (params?.ready) queryParams.append("ready", params.ready);
     if (params?.created_from) queryParams.append("created_from", params.created_from);
     if (params?.created_to) queryParams.append("created_to", params.created_to);
 

@@ -4,6 +4,7 @@ import { DetailPageSkeleton } from "@/components/shared/Skeleton";
 import { useState, useEffect, useRef } from "react";
 import { useRouter, useParams } from "next/navigation";
 import DriverService from "@/services/DriverService";
+import DriverListService from "@/lib/api/admin/drivers";
 import Button from "@/components/shared/Button";
 import StatusBadge from "@/components/shared/StatusBadge";
 import Toast, { ToastRef } from "@/components/shared/Toast";
@@ -185,6 +186,23 @@ export default function DriverDetailsPage() {
       loadDriverDetails();
     }
   }, [params.id]);
+
+  // Like "Next ready to approve" on business partners: jump to the next mover with every section in
+  const [nextReady, setNextReady] = useState<{ id: number; remaining: number } | null>(null);
+  useEffect(() => {
+    if (!params.id) return;
+    let cancelled = false;
+    new DriverListService()
+      .getAllDrivers<{ id: number }>({ page: 1, limit: 2, ready: "true" })
+      .then((result) => {
+        if (cancelled) return;
+        const next = result.data.find((d) => String(d.id) !== String(params.id));
+        const includesThis = result.data.some((d) => String(d.id) === String(params.id));
+        setNextReady(next ? { id: next.id, remaining: result.meta.total - (includesThis ? 1 : 0) } : null);
+      })
+      .catch(() => !cancelled && setNextReady(null));
+    return () => { cancelled = true; };
+  }, [params.id, driver?.verificationStatus]);
 
   const loadDriverDetails = async () => {
     try {
@@ -487,6 +505,11 @@ export default function DriverDetailsPage() {
             </div>
           </div>
           <div className="flex flex-wrap items-center gap-3">
+            {nextReady && (
+              <Button variant="outline" onClick={() => router.push(`/mover/${nextReady.id}`)}>
+                Next ready to approve ({nextReady.remaining})
+              </Button>
+            )}
             <StatusBadge status={getOverallVerificationStatus(driver.verificationStatus)} />
             {driver.suspended_at && <span className="text-[11px] px-2 py-1 rounded-full bg-[#FEE2E2] text-[#991B1B] font-semibold">Suspended</span>}
             {can("account.suspend") &&
@@ -791,11 +814,11 @@ export default function DriverDetailsPage() {
                         status={getDocumentFieldStatus(driver.driver_documents[0], "national_id")}
                         actions={false}
                       />
-                      {driver.driver_vehicle?.[0]?.vehicle_type === "PUBLIC_TRANSPORT" ? (
+                      {["PUBLIC_TRANSPORT", "BICYCLE"].includes(driver.driver_vehicle?.[0]?.vehicle_type ?? "") ? (
                         <div className="border border-[#E1E4EA] rounded-lg p-4">
                           <h4 className="text-[13px] font-semibold text-[#111827] mb-2">Driver License</h4>
                           <p className="text-[12px] text-[#525866]">
-                            Not required: this mover uses public transport, so only the National ID and BVN are checked.
+                            Not required: this mover {driver.driver_vehicle?.[0]?.vehicle_type === "BICYCLE" ? "rides a bicycle" : "uses public transport"}, so only the National ID and BVN are checked.
                           </p>
                         </div>
                       ) : (
@@ -940,7 +963,7 @@ export default function DriverDetailsPage() {
                             {driver.driver_vehicle[0].vehicle_type || "N/A"}
                           </p>
                         </div>
-                        {driver.driver_vehicle[0].vehicle_type !== "PUBLIC_TRANSPORT" && (
+                        {!["PUBLIC_TRANSPORT", "BICYCLE"].includes(driver.driver_vehicle[0].vehicle_type ?? "") && (
                         <div>
                           <label className="block text-[11px] font-medium text-[#525866] uppercase tracking-wider mb-1">
                             Seat Capacity
