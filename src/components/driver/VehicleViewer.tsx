@@ -15,6 +15,11 @@ interface VehicleViewerProps {
     /** The photo of the vehicle the mover uploaded. (The mover app has no insurance upload.) */
     vehicle_photo?: string;
     verified: boolean;
+    vehicle_type?: string;
+    /** Public transport movers give their identity instead of a vehicle */
+    nin?: string;
+    nin_name?: string;
+    bvn?: string;
   } | undefined;
   onVerify: () => void;
   onReject: () => void;
@@ -38,17 +43,31 @@ export default function VehicleViewer({
     );
   }
 
-  // Both slots always show, so a missing upload is visible instead of silently absent
+  // A public transport mover has no vehicle of their own: the app asks for NIN, name on NIN and BVN instead,
+  // and no photo or papers. Showing make, plate and empty upload slots made it look like data was missing.
+  const isPublicTransport = vehicle.vehicle_type === "PUBLIC_TRANSPORT";
+
+  // Both slots always show for own vehicles, so a missing upload is visible instead of silently absent.
+  // For public transport only uploads that exist are shown.
   const documents = [
     { label: "Registration certificate", url: vehicle.registration_document },
     { label: "Vehicle photo", url: vehicle.vehicle_photo },
-  ];
+  ].filter((doc) => !isPublicTransport || !!doc.url);
+
+  const field = (label: string, value?: string, mono = false) => (
+    <div>
+      <label className="block text-[10px] font-medium text-[#525866] uppercase tracking-wider mb-1">{label}</label>
+      <p className={`text-[12px] text-[#111827] ${mono ? "font-mono" : ""}`}>{value || "N/A"}</p>
+    </div>
+  );
 
   return (
     <>
       <div className="border border-[#E1E4EA] rounded-lg p-4">
         <div className="flex items-center justify-between mb-3">
-          <h4 className="text-[13px] font-semibold text-[#111827]">Vehicle Information</h4>
+          <h4 className="text-[13px] font-semibold text-[#111827]">
+            {isPublicTransport ? "Public Transport (no own vehicle)" : "Vehicle Information"}
+          </h4>
           <span className={`text-[10px] px-2 py-1 rounded-full font-medium ${
             status === "VERIFIED" ? "bg-[#D1FAE5] text-[#059669]" :
             status === "REJECTED" ? "bg-[#FEE2E2] text-[#DC2626]" :
@@ -59,40 +78,20 @@ export default function VehicleViewer({
         </div>
 
         {/* Vehicle Details */}
-        <div className="grid grid-cols-2 gap-3 mb-4">
-          <div>
-            <label className="block text-[10px] font-medium text-[#525866] uppercase tracking-wider mb-1">
-              Make & Model
-            </label>
-            <p className="text-[12px] text-[#111827]">
-              {vehicle.make && vehicle.model ? `${vehicle.make} ${vehicle.model}` : "N/A"}
-            </p>
+        {isPublicTransport ? (
+          <div className="grid grid-cols-2 gap-3 mb-4">
+            {field("Name on NIN", vehicle.nin_name)}
+            {field("NIN", vehicle.nin, true)}
+            {field("BVN", vehicle.bvn, true)}
           </div>
-          <div>
-            <label className="block text-[10px] font-medium text-[#525866] uppercase tracking-wider mb-1">
-              Year
-            </label>
-            <p className="text-[12px] text-[#111827]">
-              {vehicle.year || "N/A"}
-            </p>
+        ) : (
+          <div className="grid grid-cols-2 gap-3 mb-4">
+            {field("Make & Model", vehicle.make && vehicle.model ? `${vehicle.make} ${vehicle.model}` : undefined)}
+            {field("Year", vehicle.year)}
+            {field("Color", vehicle.color)}
+            {field("Plate Number", vehicle.plate_number, true)}
           </div>
-          <div>
-            <label className="block text-[10px] font-medium text-[#525866] uppercase tracking-wider mb-1">
-              Color
-            </label>
-            <p className="text-[12px] text-[#111827]">
-              {vehicle.color || "N/A"}
-            </p>
-          </div>
-          <div>
-            <label className="block text-[10px] font-medium text-[#525866] uppercase tracking-wider mb-1">
-              Plate Number
-            </label>
-            <p className="text-[12px] text-[#111827] font-mono">
-              {vehicle.plate_number || "N/A"}
-            </p>
-          </div>
-        </div>
+        )}
 
         {/* Vehicle Documents */}
         {documents.length > 0 && (
@@ -106,30 +105,21 @@ export default function VehicleViewer({
           </div>
         )}
 
-        {status !== "VERIFIED" && (
-          <div className="flex gap-2 pt-3 mt-3 border-t border-[#E1E4EA]">
-            <Button
-              variant="success"
-              size="sm"
-              onClick={onVerify}
-              className="flex-1"
-            >
+        <div className="flex gap-2 pt-3 mt-3 border-t border-[#E1E4EA]">
+          {status !== "VERIFIED" && (
+            <Button variant="success" size="sm" onClick={onVerify} className="flex-1">
               <i className="pi pi-check mr-1" />
               Verify Vehicle
             </Button>
-            {status === "PENDING" && (
-              <Button
-                variant="danger"
-                size="sm"
-                onClick={onReject}
-                className="flex-1"
-              >
-                <i className="pi pi-times mr-1" />
-                Reject Vehicle
-              </Button>
-            )}
-          </div>
-        )}
+          )}
+          {/* A verified vehicle can still be rejected later (wrong details found), which takes the mover offline */}
+          {status !== "REJECTED" && (
+            <Button variant="danger" size="sm" onClick={onReject} className="flex-1">
+              <i className="pi pi-times mr-1" />
+              {status === "VERIFIED" ? "Revoke Verification" : "Reject Vehicle"}
+            </Button>
+          )}
+        </div>
       </div>
 
       {/* Image Modal */}
