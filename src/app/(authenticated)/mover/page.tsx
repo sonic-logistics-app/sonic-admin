@@ -465,7 +465,6 @@ export default function DriverListPage() {
             const verifiedOnly = isVerifiedFilter === "true" && !isRejectedFilter && !statusFilter && !suspendedFilter && !readyFilter;
             const pending = isVerifiedFilter === "false" && isRejectedFilter === "false" && !statusFilter && !suspendedFilter && !readyFilter;
             const rejected = isRejectedFilter === "true" && !statusFilter && !suspendedFilter && !readyFilter;
-            const suspended = suspendedFilter === "true";
             const available = statusFilter === "AVAILABLE" && isVerifiedFilter === "true" && !suspendedFilter;
             return [
               { key: "all", label: "All movers", value: moverCounts?.total, active: none, onClick: set("", "") },
@@ -473,7 +472,6 @@ export default function DriverListPage() {
               { key: "ready", label: "Ready to approve", value: moverCounts?.ready_to_approve, tone: "good" as const, active: readyOnly, onClick: readyOnly ? set("", "") : set("", "", "", "", "true") },
               { key: "pending", label: "Awaiting verification", value: moverCounts?.pending, tone: "warn" as const, active: pending, onClick: pending ? set("", "") : set("false", "false") },
               { key: "rejected", label: "Rejected", value: moverCounts?.rejected, tone: "bad" as const, active: rejected, onClick: rejected ? set("", "") : set("", "true") },
-              { key: "suspended", label: "Suspended", value: moverCounts?.suspended, tone: "bad" as const, active: suspended, onClick: suspended ? set("", "") : set("", "", "", "true") },
               { key: "available", label: "Available now", value: moverCounts?.available, tone: "good" as const, active: available, onClick: available ? set("", "") : set("true", "", "AVAILABLE") },
             ];
           })()}
