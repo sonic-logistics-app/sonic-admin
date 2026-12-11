@@ -46,13 +46,15 @@ export default function VehicleViewer({
   // A public transport mover has no vehicle of their own: the app asks for NIN, name on NIN and BVN instead,
   // and no photo or papers. Showing make, plate and empty upload slots made it look like data was missing.
   const isPublicTransport = vehicle.vehicle_type === "PUBLIC_TRANSPORT";
+  // A bicycle has a photo and colour but no plate, year or registration papers
+  const isBicycle = vehicle.vehicle_type === "BICYCLE";
 
   // Both slots always show for own vehicles, so a missing upload is visible instead of silently absent.
   // For public transport only uploads that exist are shown.
   const documents = [
-    { label: "Registration certificate", url: vehicle.registration_document },
-    { label: "Vehicle photo", url: vehicle.vehicle_photo },
-  ].filter((doc) => !isPublicTransport || !!doc.url);
+    { label: "Registration certificate", url: vehicle.registration_document, optional: isBicycle },
+    { label: isBicycle ? "Bicycle photo" : "Vehicle photo", url: vehicle.vehicle_photo, optional: false },
+  ].filter((doc) => (!isPublicTransport && !doc.optional) || !!doc.url);
 
   const field = (label: string, value?: string, mono = false) => (
     <div>
@@ -66,7 +68,7 @@ export default function VehicleViewer({
       <div className="border border-[#E1E4EA] rounded-lg p-4">
         <div className="flex items-center justify-between mb-3">
           <h4 className="text-[13px] font-semibold text-[#111827]">
-            {isPublicTransport ? "Public Transport (no own vehicle)" : "Vehicle Information"}
+            {isPublicTransport ? "Public Transport (no own vehicle)" : isBicycle ? "Bicycle" : "Vehicle Information"}
           </h4>
           <span className={`text-[10px] px-2 py-1 rounded-full font-medium ${
             status === "VERIFIED" ? "bg-[#D1FAE5] text-[#059669]" :
@@ -83,6 +85,11 @@ export default function VehicleViewer({
             {field("Name on NIN", vehicle.nin_name)}
             {field("NIN", vehicle.nin, true)}
             {field("BVN", vehicle.bvn, true)}
+          </div>
+        ) : isBicycle ? (
+          <div className="grid grid-cols-2 gap-3 mb-4">
+            {field("Brand", [vehicle.make, vehicle.model].filter(Boolean).join(" ") || undefined)}
+            {field("Color", vehicle.color)}
           </div>
         ) : (
           <div className="grid grid-cols-2 gap-3 mb-4">
