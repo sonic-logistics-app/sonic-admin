@@ -1303,26 +1303,11 @@ export default function DriverDetailsPage() {
                     </div>
 
                     {driver.verificationStatus.bank_account !== "VERIFIED" && (
-                      <div className="flex justify-center gap-4 pt-6 border-t border-[#E1E4EA]">
-                        <Button
-                          variant="success"
-                          onClick={() => handleVerifyComponent("bank_account")}
-                          disabled={!can("account.verify")}
-                        >
-                          <i className="pi pi-check mr-2" />
-                          Verify Bank Account
-                        </Button>
-                        {driver.verificationStatus.bank_account === "PENDING" && (
-                          <Button
-                            variant="danger"
-                            onClick={() => handleRejectComponent("bank_account")}
-                            disabled={!can("account.verify")}
-                          >
-                            <i className="pi pi-times mr-2" />
-                            Reject Bank Account
-                          </Button>
-                      )}
-                      </div>
+                      <p className="pt-6 border-t border-[#E1E4EA] text-center text-[13px] text-[#525866]">
+                        {driver.verificationStatus.bank_account === "REJECTED"
+                          ? "Revoked. The mover has to add a different account."
+                          : "Not confirmed yet. The mover has to save this account again in the app."}
+                      </p>
                     )}
                     {driver.verificationStatus.bank_account === "VERIFIED" && (
                       <div className="flex justify-center gap-4 pt-6 border-t border-[#E1E4EA]">
@@ -1486,28 +1471,6 @@ export default function DriverDetailsPage() {
                       </div>
                       <div className="flex items-center gap-3">
                         <StatusBadge status={driver.verificationStatus.bank_account} />
-                        {driver.verificationStatus.bank_account === "PENDING" && (
-                          <div className="flex gap-2">
-                            <Button
-                              variant="success"
-                              size="sm"
-                              onClick={() => handleVerifyComponent("bank_account")}
-                              disabled={!can("account.verify")}
-                            >
-                              <i className="pi pi-check mr-1" />
-                              Verify
-                            </Button>
-                            <Button
-                              variant="danger"
-                              size="sm"
-                              onClick={() => handleRejectComponent("bank_account")}
-                              disabled={!can("account.verify")}
-                            >
-                              <i className="pi pi-times mr-1" />
-                              Reject
-                            </Button>
-                          </div>
-                        )}
                       </div>
                     </div>
                     
