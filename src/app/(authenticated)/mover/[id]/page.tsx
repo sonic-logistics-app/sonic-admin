@@ -1305,9 +1305,21 @@ export default function DriverDetailsPage() {
                     {driver.verificationStatus.bank_account !== "VERIFIED" && (
                       <p className="pt-6 border-t border-[#E1E4EA] text-center text-[13px] text-[#525866]">
                         {driver.verificationStatus.bank_account === "REJECTED"
-                          ? "Revoked. The mover has to add a different account."
+                          ? "Revoked. The mover has to add a different account. If it was revoked by mistake, restore it."
                           : "Not confirmed yet. The mover has to save this account again in the app."}
                       </p>
+                    )}
+                    {driver.verificationStatus.bank_account === "REJECTED" && (
+                      <div className="flex justify-center pt-4">
+                        <Button
+                          variant="success"
+                          onClick={() => handleVerifyComponent("bank_account")}
+                          disabled={!can("account.verify")}
+                        >
+                          <i className="pi pi-replay mr-2" />
+                          Restore Bank Account
+                        </Button>
+                      </div>
                     )}
                     {driver.verificationStatus.bank_account === "VERIFIED" && (
                       <div className="flex justify-center gap-4 pt-6 border-t border-[#E1E4EA]">
