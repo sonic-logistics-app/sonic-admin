@@ -133,15 +133,17 @@ function CreateDriverPageInner() {
       const result = await driverService.createDriver(driverData);
       
       if (result.success) {
+        // The mover is created even when the bank account could not be confirmed: stay long enough to read why
+        const warning: string | undefined = result.bank_warning;
         toast.current?.show({
-          severity: "success",
-          summary: "Success",
-          detail: "Mover created successfully",
-          life: 3000,
+          severity: warning ? "warn" : "success",
+          summary: warning ? "Mover created" : "Success",
+          detail: warning ?? "Mover created successfully",
+          life: warning ? 8000 : 3000,
         });
         setTimeout(() => {
           router.push("/mover");
-        }, 1500);
+        }, warning ? 8000 : 1500);
       } else {
         throw new Error(result.message || "Failed to create mover");
       }
@@ -475,7 +477,8 @@ function CreateDriverPageInner() {
 
           {/* Bank Account Information */}
           <div className="bg-white border border-[#E1E4EA] rounded-lg p-6">
-            <h2 className="text-[16px] font-semibold text-[#111827] mb-4">Bank Account Information</h2>
+            <h2 className="text-[16px] font-semibold text-[#111827] mb-1">Bank Account Information</h2>
+            <p className="text-[12px] text-[#525866] mb-4">Optional. The account is checked with the bank, and the holder name comes from the bank.</p>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div>
                 <label className="block text-[11px] font-medium text-[#525866] uppercase tracking-wider mb-2">

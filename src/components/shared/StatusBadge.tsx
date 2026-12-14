@@ -230,6 +230,40 @@ export default function StatusBadge({
       label: "Pending" 
     },
 
+    // Who has to act on a mover's section
+    needsreview: {
+      bg: "#FEF3C7",
+      text: "#D97706",
+      icon: "◐",
+      label: "Needs your review"
+    },
+    waitingonmover: {
+      bg: "#EFF6FF",
+      text: "#2563EB",
+      icon: "→",
+      label: "Waiting on mover"
+    },
+    notsubmitted: {
+      bg: "#F3F4F6",
+      text: "#6B7280",
+      icon: "−",
+      label: "Not submitted"
+    },
+
+    // The identity check confirms NIN or BVN, so the other one does not have to be
+    coveredbynin: {
+      bg: "#F3F4F6",
+      text: "#6B7280",
+      icon: "−",
+      label: "Not needed: NIN verified"
+    },
+    coveredbybvn: {
+      bg: "#F3F4F6",
+      text: "#6B7280",
+      icon: "−",
+      label: "Not needed: BVN verified"
+    },
+
     // Additional statuses
     approved: { 
       bg: "#ECFDF3", 

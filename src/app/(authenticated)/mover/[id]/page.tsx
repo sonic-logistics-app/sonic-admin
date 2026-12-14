@@ -143,6 +143,15 @@ const SECTION_LABELS: Record<string, string> = {
   bank_account: "Bank account",
 };
 
+/** Amber only when an admin has to act, blue when the mover does, grey when nothing was sent */
+const statePillClass = (state: string) =>
+  ({
+    VERIFIED: "bg-[#D1FAE5] text-[#065F46]",
+    REJECTED: "bg-[#FEE2E2] text-[#991B1B]",
+    NEEDS_REVIEW: "bg-[#FEF3C7] text-[#92400E]",
+    WAITING_ON_MOVER: "bg-[#EFF6FF] text-[#1D4ED8]",
+  })[state] ?? "bg-[#F3F4F6] text-[#525866]";
+
 /** The KYC check result, coloured so a failure is not hidden among grey pills */
 const kycPillClass = (status: string) => {
   const s = status.toLowerCase();
@@ -414,37 +423,80 @@ export default function DriverDetailsPage() {
     return "PENDING";
   };
 
+  // "Pending" alone does not say who has to act, so each pending section is either waiting for an admin, waiting
+  // for the mover, or not sent yet. The same rules as the backend decide whether something was sent.
+  const sectionState = (key: keyof VerificationStatus) => {
+    if (!driver) return "NOT_SUBMITTED";
+    const state = driver.verificationStatus[key];
+    if (state !== "PENDING") return state;
+    const sent = {
+      personal_info: Boolean(driver.first_name && driver.last_name && driver.birth_date && driver.picture),
+      document: driver.driver_documents?.length > 0,
+      vehicle: driver.driver_vehicle?.length > 0,
+      id_confirmation: driver.driver_id_confirmation?.length > 0,
+      bank_account: driver.bank_account?.length > 0,
+    }[key];
+    if (!sent) return "NOT_SUBMITTED";
+    // A pending bank account is one the bank lookup could not confirm: only the mover can fix it
+    return key === "bank_account" ? "WAITING_ON_MOVER" : "NEEDS_REVIEW";
+  };
+
+  const sectionKeys = Object.keys(SECTION_LABELS) as (keyof VerificationStatus)[];
+  const sectionsIn = (state: string) => sectionKeys.filter((key) => sectionState(key) === state).map((key) => SECTION_LABELS[key]);
+
+  const overallState = () => {
+    if (sectionsIn("REJECTED").length) return "REJECTED";
+    if (sectionsIn("NEEDS_REVIEW").length) return "NEEDS_REVIEW";
+    return sectionKeys.every((key) => sectionState(key) === "VERIFIED") ? "VERIFIED" : "WAITING_ON_MOVER";
+  };
+
+  const fieldState = (field: "national_id" | "bank_verification") => {
+    const doc = driver?.driver_documents?.[0];
+    const state = getDocumentFieldStatus(doc, field);
+    if (state !== "PENDING") return state;
+    // The KYC check asks for NIN or BVN, not both
+    if (field === "national_id" && doc?.is_bank_verification_verified) return "COVERED_BY_BVN";
+    if (field === "bank_verification" && doc?.is_national_id_verified) return "COVERED_BY_NIN";
+    return (field === "national_id" ? doc?.national_id_number || doc?.national_id_url : doc?.bank_verification) ? "NEEDS_REVIEW" : "NOT_SUBMITTED";
+  };
+
+  /** Shown under a number that nobody has confirmed, so it is not mistaken for a check still running */
+  const unconfirmedNote = (field: "national_id" | "bank_verification") =>
+    fieldState(field) === "NEEDS_REVIEW" ? (
+      <p className="text-[12px] text-[#525866] mt-2">Not confirmed by the KYC check or an admin. No check is running: you decide.</p>
+    ) : null;
+
   const tabs = [
     { id: "overview", label: "Overview", icon: "pi-user" },
     { 
       id: "personal_info", 
       label: "Personal Info", 
       icon: "pi-id-card",
-      status: driver?.verificationStatus.personal_info 
+      status: driver ? sectionState("personal_info") : undefined
     },
     { 
       id: "documents", 
       label: "Documents", 
       icon: "pi-file",
-      status: driver?.verificationStatus.document 
+      status: driver ? sectionState("document") : undefined
     },
     { 
       id: "vehicle", 
       label: "Vehicle", 
       icon: "pi-car",
-      status: driver?.verificationStatus.vehicle 
+      status: driver ? sectionState("vehicle") : undefined
     },
     { 
       id: "id_confirmation", 
       label: "ID Confirmation", 
       icon: "pi-camera",
-      status: driver?.verificationStatus.id_confirmation 
+      status: driver ? sectionState("id_confirmation") : undefined
     },
     { 
       id: "bank_account", 
       label: "Bank Account", 
       icon: "pi-credit-card",
-      status: driver?.verificationStatus.bank_account 
+      status: driver ? sectionState("bank_account") : undefined
     },
     { id: "activity", label: "Activity", icon: "pi-clock" },
   ];
@@ -510,7 +562,7 @@ export default function DriverDetailsPage() {
                 Next ready to approve ({nextReady.remaining})
               </Button>
             )}
-            <StatusBadge status={getOverallVerificationStatus(driver.verificationStatus)} />
+            <StatusBadge status={overallState()} />
             {driver.suspended_at && <span className="text-[11px] px-2 py-1 rounded-full bg-[#FEE2E2] text-[#991B1B] font-semibold">Suspended</span>}
             {can("account.suspend") &&
               (driver.suspended_at ? (
@@ -593,7 +645,7 @@ export default function DriverDetailsPage() {
                   <span className={`text-[11px] px-2 py-1 rounded-full font-medium ${kycPillClass(driver.kyc_status)}`}>
                     {driver.kyc_status.toUpperCase()}
                   </span>
-                  <span className="text-[11px] text-[#525866]">KYC</span>
+                  <span className="text-[11px] text-[#525866]">KYC (Dojah)</span>
                 </div>
                 <div className="flex items-center gap-2">
                   <span className="text-[13px] font-semibold text-[#111827]">
@@ -626,7 +678,9 @@ export default function DriverDetailsPage() {
                     <div className={`w-2 h-2 rounded-full ml-1 ${
                       tab.status === "VERIFIED" ? "bg-[#059669]" :
                       tab.status === "REJECTED" ? "bg-[#DC2626]" :
-                      "bg-[#D97706]"
+                      tab.status === "NEEDS_REVIEW" ? "bg-[#D97706]" :
+                      tab.status === "WAITING_ON_MOVER" ? "bg-[#2563EB]" :
+                      "bg-[#9CA3AF]"
                     }`} />
                   )}
                 </button>
@@ -647,18 +701,18 @@ export default function DriverDetailsPage() {
                       ["Vehicle", driver.verificationStatus.vehicle],
                       ["ID confirmation", driver.verificationStatus.id_confirmation],
                       ["Bank account", driver.verificationStatus.bank_account],
-                    ] as const).map(([name, state]) => (
+                    ] as const).map(([name], index) => (
                       <span
                         key={name}
                         className={`text-[12px] px-3 py-1 rounded-full font-semibold ${
-                          state === "VERIFIED" ? "bg-[#D1FAE5] text-[#065F46]" : state === "REJECTED" ? "bg-[#FEE2E2] text-[#991B1B]" : "bg-[#FEF3C7] text-[#92400E]"
+                          statePillClass(sectionState(sectionKeys[index]))
                         }`}
                       >
-                        {name}: {state === "VERIFIED" ? "done" : state === "REJECTED" ? "rejected" : "missing or pending"}
+                        {name}: {{ VERIFIED: "done", REJECTED: "rejected", NEEDS_REVIEW: "needs your review", WAITING_ON_MOVER: "waiting on mover", NOT_SUBMITTED: "not submitted" }[sectionState(sectionKeys[index])]}
                       </span>
                     ))}
                     <span className={`text-[12px] px-3 py-1 rounded-full font-semibold ${kycPillClass(driver.kyc_status)}`} title="The identity check run by the KYC provider. It is separate from the sections above.">
-                      KYC check: {driver.kyc_status.replace(/_/g, " ")}
+                      KYC check (Dojah): {driver.kyc_status.replace(/_/g, " ")}
                     </span>
                   </div>
                   {(driver.review_events ?? []).filter((e) => e.kind === "rejected").length > 0 && (
@@ -765,22 +819,11 @@ export default function DriverDetailsPage() {
                 {/* Verification Progress */}
                 <div>
                   <h3 className="text-[15px] font-semibold text-[#111827] mb-4">Verification Progress</h3>
-                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-4">
-                    {Object.entries(driver.verificationStatus).map(([key, status]) => (
+                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-4">
+                    {Object.keys(driver.verificationStatus).map((key) => (
                       <div key={key} className="border border-[#E1E4EA] rounded-lg p-4">
-                        <div className="flex items-center gap-2 mb-2">
-                          <div className={`w-6 h-6 rounded-full flex items-center justify-center ${
-                            status === "VERIFIED" ? "bg-[#D1FAE5] text-[#059669]" :
-                            status === "REJECTED" ? "bg-[#FEE2E2] text-[#DC2626]" :
-                            "bg-[#FEF3C7] text-[#D97706]"
-                          }`}>
-                            <i className={`pi ${
-                              status === "VERIFIED" ? "pi-check" :
-                              status === "REJECTED" ? "pi-times" :
-                              "pi-clock"
-                            } text-xs`} />
-                          </div>
-                          <StatusBadge status={status} />
+                        <div className="mb-2">
+                          <StatusBadge status={sectionState(key as keyof VerificationStatus)} />
                         </div>
                         <h4 className="text-[11px] font-semibold text-[#111827]">
                           {SECTION_LABELS[key] ?? key}
@@ -818,7 +861,7 @@ export default function DriverDetailsPage() {
                         <div className="border border-[#E1E4EA] rounded-lg p-4">
                           <h4 className="text-[13px] font-semibold text-[#111827] mb-2">Driver License</h4>
                           <p className="text-[12px] text-[#525866]">
-                            Not required: this mover {driver.driver_vehicle?.[0]?.vehicle_type === "BICYCLE" ? "rides a bicycle" : "uses public transport"}, so only the National ID and BVN are checked.
+                            Not required: this mover {driver.driver_vehicle?.[0]?.vehicle_type === "BICYCLE" ? "rides a bicycle" : "uses public transport"}, so only the National ID or BVN is checked.
                           </p>
                         </div>
                       ) : (
@@ -857,7 +900,8 @@ export default function DriverDetailsPage() {
                             <label className="block text-[11px] font-medium text-[#525866] uppercase tracking-wider mb-1">
                               Status
                             </label>
-                            <StatusBadge status={getDocumentFieldStatus(driver.driver_documents[0], "national_id")} />
+                            <StatusBadge status={fieldState("national_id")} />
+                            {unconfirmedNote("national_id")}
                           </div>
                         </div>
                       </div>
@@ -877,11 +921,18 @@ export default function DriverDetailsPage() {
                             <label className="block text-[11px] font-medium text-[#525866] uppercase tracking-wider mb-1">
                               Status
                             </label>
-                            <StatusBadge status={getDocumentFieldStatus(driver.driver_documents[0], "bank_verification")} />
+                            <StatusBadge status={fieldState("bank_verification")} />
+                            {unconfirmedNote("bank_verification")}
                           </div>
                         </div>
                       </div>
                     </div>
+
+                    {driver.verificationStatus.document === "PENDING" && (driver.driver_documents[0].is_national_id_verified || driver.driver_documents[0].is_bank_verification_verified) && (
+                      <p className="text-center text-[13px] text-[#525866]">
+                        {driver.driver_documents[0].is_national_id_verified ? "National ID" : "BVN"} confirmed. Check the details, then verify the documents.
+                      </p>
+                    )}
 
                     {driver.verificationStatus.document !== "VERIFIED" && (
                       <div className="flex justify-center gap-4 pt-4 border-t border-[#E1E4EA]">
@@ -1016,7 +1067,7 @@ export default function DriverDetailsPage() {
                         </p>
                       </div>
                     </div>
-                    <StatusBadge status={driver.verificationStatus.personal_info} />
+                    <StatusBadge status={sectionState("personal_info")} />
                   </div>
 
                   <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 mb-6">
@@ -1129,11 +1180,11 @@ export default function DriverDetailsPage() {
                         <div>
                           <h3 className="text-[18px] font-semibold text-[#111827]">ID Confirmation Verification</h3>
                           <p className="text-[13px] text-[#525866]">
-                            Selfie verification status: {driver.driver_id_confirmation[0].is_confirmed ? "Confirmed" : "Pending"}
+                            Selfie the mover uploaded in the app. It is checked by an admin, not by the KYC check.
                           </p>
                         </div>
                       </div>
-                      <StatusBadge status={driver.verificationStatus.id_confirmation} />
+                      <StatusBadge status={sectionState("id_confirmation")} />
                     </div>
                     
                     {driver.driver_id_confirmation[0].image_url ? (
@@ -1145,7 +1196,7 @@ export default function DriverDetailsPage() {
                             className="w-64 h-64 object-cover rounded-2xl border-2 border-[#E1E4EA] shadow-lg"
                           />
                           <div className="absolute top-3 right-3">
-                            <StatusBadge status={driver.verificationStatus.id_confirmation} />
+                            <StatusBadge status={sectionState("id_confirmation")} />
                           </div>
                         </div>
                       </div>
@@ -1161,14 +1212,6 @@ export default function DriverDetailsPage() {
                     )}
 
                     <div className="grid grid-cols-2 gap-4 mb-6">
-                      <div>
-                        <label className="block text-[11px] font-medium text-[#525866] uppercase tracking-wider mb-1">
-                          Confirmation Status
-                        </label>
-                        <p className="text-[15px] text-[#111827]">
-                          {driver.driver_id_confirmation[0].is_confirmed ? "Confirmed" : "Not Confirmed"}
-                        </p>
-                      </div>
                       <div>
                         <label className="block text-[11px] font-medium text-[#525866] uppercase tracking-wider mb-1">
                           Uploaded At
@@ -1248,7 +1291,7 @@ export default function DriverDetailsPage() {
                           </p>
                         </div>
                       </div>
-                      <StatusBadge status={driver.verificationStatus.bank_account} />
+                      <StatusBadge status={sectionState("bank_account")} />
                     </div>
 
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mb-6">
@@ -1303,25 +1346,22 @@ export default function DriverDetailsPage() {
                     </div>
 
                     {driver.verificationStatus.bank_account !== "VERIFIED" && (
-                      <div className="flex justify-center gap-4 pt-6 border-t border-[#E1E4EA]">
+                      <p className="pt-6 border-t border-[#E1E4EA] text-center text-[13px] text-[#525866]">
+                        {driver.verificationStatus.bank_account === "REJECTED"
+                          ? "Revoked. The mover has to add a different account. If it was revoked by mistake, restore it."
+                          : "Not confirmed yet. The mover has to save this account again in the app."}
+                      </p>
+                    )}
+                    {driver.verificationStatus.bank_account === "REJECTED" && (
+                      <div className="flex justify-center pt-4">
                         <Button
                           variant="success"
                           onClick={() => handleVerifyComponent("bank_account")}
                           disabled={!can("account.verify")}
                         >
-                          <i className="pi pi-check mr-2" />
-                          Verify Bank Account
+                          <i className="pi pi-replay mr-2" />
+                          Restore Bank Account
                         </Button>
-                        {driver.verificationStatus.bank_account === "PENDING" && (
-                          <Button
-                            variant="danger"
-                            onClick={() => handleRejectComponent("bank_account")}
-                            disabled={!can("account.verify")}
-                          >
-                            <i className="pi pi-times mr-2" />
-                            Reject Bank Account
-                          </Button>
-                      )}
                       </div>
                     )}
                     {driver.verificationStatus.bank_account === "VERIFIED" && (
@@ -1372,7 +1412,7 @@ export default function DriverDetailsPage() {
                       </div>
                     </div>
                     <div className="flex items-center gap-3">
-                      <StatusBadge status={driver.verificationStatus.personal_info} />
+                      <StatusBadge status={sectionState("personal_info")} />
                       {driver.verificationStatus.personal_info === "PENDING" && (
                         <div className="flex gap-2">
                           <Button
@@ -1418,12 +1458,12 @@ export default function DriverDetailsPage() {
                         <div>
                           <h4 className="text-[15px] font-semibold text-[#111827]">ID Confirmation</h4>
                           <p className="text-[13px] text-[#525866]">
-                            Selfie verification: {driver.driver_id_confirmation[0].is_confirmed ? "Confirmed" : "Pending"}
+                            Selfie uploaded in the app, checked by an admin
                           </p>
                         </div>
                       </div>
                       <div className="flex items-center gap-3">
-                        <StatusBadge status={driver.verificationStatus.id_confirmation} />
+                        <StatusBadge status={sectionState("id_confirmation")} />
                         {driver.verificationStatus.id_confirmation === "PENDING" && (
                           <div className="flex gap-2">
                             <Button
@@ -1485,29 +1525,7 @@ export default function DriverDetailsPage() {
                         </div>
                       </div>
                       <div className="flex items-center gap-3">
-                        <StatusBadge status={driver.verificationStatus.bank_account} />
-                        {driver.verificationStatus.bank_account === "PENDING" && (
-                          <div className="flex gap-2">
-                            <Button
-                              variant="success"
-                              size="sm"
-                              onClick={() => handleVerifyComponent("bank_account")}
-                              disabled={!can("account.verify")}
-                            >
-                              <i className="pi pi-check mr-1" />
-                              Verify
-                            </Button>
-                            <Button
-                              variant="danger"
-                              size="sm"
-                              onClick={() => handleRejectComponent("bank_account")}
-                              disabled={!can("account.verify")}
-                            >
-                              <i className="pi pi-times mr-1" />
-                              Reject
-                            </Button>
-                          </div>
-                        )}
+                        <StatusBadge status={sectionState("bank_account")} />
                       </div>
                     </div>
                     
