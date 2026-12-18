@@ -176,6 +176,7 @@ export default function DriverDetailsPage() {
   const [reasonText, setReasonText] = useState("");
   const [busy, setBusy] = useState(false);
   const [needsForce, setNeedsForce] = useState(false);
+  const [selfiePreview, setSelfiePreview] = useState<string | null>(null);
   const [confirmDialog, setConfirmDialog] = useState<{
     visible: boolean;
     title: string;
@@ -527,6 +528,23 @@ export default function DriverDetailsPage() {
     <>
       <Toast ref={toast} />
       
+      {selfiePreview && (
+        <div
+          className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-black/80"
+          onClick={() => setSelfiePreview(null)}
+        >
+          <button
+            type="button"
+            aria-label="Close"
+            onClick={() => setSelfiePreview(null)}
+            className="absolute top-4 right-4 w-10 h-10 rounded-full bg-white/20 hover:bg-white/30 flex items-center justify-center text-white transition-colors"
+          >
+            <i className="pi pi-times text-lg" />
+          </button>
+          <img src={selfiePreview} alt="ID Confirmation Selfie" className="max-w-full max-h-[90vh] object-contain rounded-lg" />
+        </div>
+      )}
+
       <ConfirmDialog
         visible={confirmDialog.visible}
         onHide={() => setConfirmDialog(prev => ({ ...prev, visible: false }))}
@@ -1193,7 +1211,8 @@ export default function DriverDetailsPage() {
                           <ImageWithSkeleton
                             src={driver.driver_id_confirmation[0].image_url}
                             alt="ID Confirmation Selfie"
-                            className="w-64 h-64 object-cover rounded-2xl border-2 border-[#E1E4EA] shadow-lg"
+                            className="w-64 h-64 object-cover rounded-2xl border-2 border-[#E1E4EA] shadow-lg cursor-zoom-in"
+                            onClick={() => setSelfiePreview(driver.driver_id_confirmation?.[0]?.image_url ?? null)}
                           />
                           <div className="absolute top-3 right-3">
                             <StatusBadge status={sectionState("id_confirmation")} />
@@ -1494,7 +1513,8 @@ export default function DriverDetailsPage() {
                         <img
                           src={driver.driver_id_confirmation[0].image_url}
                           alt="ID Confirmation Selfie"
-                          className="w-32 h-32 object-cover rounded-lg border border-[#E1E4EA]"
+                          className="w-32 h-32 object-cover rounded-lg border border-[#E1E4EA] cursor-zoom-in"
+                          onClick={() => setSelfiePreview(driver.driver_id_confirmation?.[0]?.image_url ?? null)}
                         />
                       </div>
                     )}
